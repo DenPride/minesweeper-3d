@@ -458,8 +458,8 @@
             branch: 'main',
             token: '' // intentionally empty — writes go through the worker
         };
-        // Cloudflare Worker that proxies record submissions (set after deploy)
-        const LB_WORKER = '';
+        // Cloudflare Worker that proxies record submissions
+        const LB_WORKER = 'https://minesweeper-lb.melanhopride.workers.dev';
         const GH_RAW = 'https://raw.githubusercontent.com/' + GH.owner + '/' + GH.repo + '/' + GH.branch + '/' + GH.file;
         const GH_API = 'https://api.github.com/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.file + '?ref=' + GH.branch;
         let globalLB = null;      // { size: [records] } from the cloud
