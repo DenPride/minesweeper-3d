@@ -44,29 +44,31 @@ xdg-open index.html    # Linux
 
 ## 🌐 Глобальная таблица лидеров (общая для всех игроков)
 
-По умолчанию рекорды хранятся в `localStorage` — то есть **только на вашем устройстве**. Чтобы игроки видели друг друга, рекорды выгружаются в файл `leaderboard.json` в GitHub-репозитории:
+По умолчанию рекорды хранятся в `localStorage` — то есть **только на вашем устройстве**. Чтобы игроки видели друг друга, рекорды выгружаются в публичный файл `leaderboard.json` (сейчас он лежит в репозитории [`DenPride/miner_br`](https://github.com/DenPride/miner_br/blob/main/leaderboard.json)):
 
-1. Создайте **отдельный маленький репозиторий** (например `minesweeper3d-records`) — так токен никогда не сможет задеть основной проект.
-2. Создайте fine-grained Personal Access Token:
-   - **Прямая ссылка:** <https://github.com/settings/tokens?type=beta> — или в любом разделе GitHub нажмите на аватарку справа сверху → **Settings** → в левом меню **в самом низу** → **Developer settings** (мелкая ссылка под всеми остальными) → **Personal access tokens** → вкладка **Fine-grained tokens** → *Generate new token*.
-   - ⚠️ Пункта «Developer settings» нет внутри настроек отдельного репозитория (где у вас сейчас: General / Collaborators / Branches…) — он только в настройках **аккаунта** (клик по аватарке → Settings).
-   - При создании токена: **Resource owner** — ваш аккаунт; **Repository access** — «Only select repositories», выбрать `minesweeper3d-records`; **Permissions → Repository permissions → Contents: Read and write**; Expiration — на ваше усмотрение.
-   - Альтернатива в один клик (работает и с классическим токеном): <https://github.com/settings/tokens/new?scopes=repo&description=minesweeper3d-records> — галочка `repo` покрывает Contents: read/writee. Минус: даёт доступ ко всем вашим репозиториям, поэтому fine-grained предпочтительнее.
-3. В `index.html` найдите блок `const GH = { ... }` и заполните:
+- **Чтение** идёт через публичный raw-URL — токен не нужен, работает у всех игроков.
+- **Запись** выполняется из браузера через GitHub API с fine-grained токеном (право *Contents: Read and write* только на этот репозиторий). Токен уже вписан в блок `const GH = { ... }` в `index.html`.
+
+Как перенести на другой репозиторий / обновить токен:
+
+1. Убедитесь, что репозиторий **публичный** (иначе другие игроки не смогут читать таблицу).
+2. Создайте/обновите fine-grained токен: <https://github.com/settings/tokens?type=beta> → *Generate new token* / Edit. Пункт «Developer settings» находится в настройках **аккаунта** (клик по аватарке → Settings → внизу левого меню), а не в настройках отдельного репозитория.
+   - Repository access: только нужный репозиторий; Permissions → Repository permissions → **Contents: Read and write**.
+3. В `index.html` заполните блок:
    ```js
    const GH = {
        owner: 'ВашЛогин',
-       repo: 'minesweeper3d-records',
+       repo: 'ваш-репозиторий',
        file: 'leaderboard.json',
        branch: 'main',
-       token: 'github_pat_...' // ваш токен
+       token: 'github_pat_...'
    };
    ```
-4. Запушьте — и все игроки с этой страницы будут видеть общий рейтинг (в заголовке таблицы появится «🌐 онлайн»).
+4. Запушьте — и все игроки будут видеть общий рейтинг (в заголовке таблицы появится «🌐 онлайн»).
 
 Без токена (`token: ''`) игра работает как раньше — только локальные рекорды; чтение глобальной таблицы при этом всё равно пытается выполняться и не мешает. Записи из локальной и облачной таблиц автоматически объединяются без дубликатов.
 
-> ⚠️ Токен в публичном коде виден всем — используйте отдельный репозиторий и минимальные права, при подозрении отзовите токен.
+> ⚠️ Токен в публичном коде виден всем — выдавайте право только на один репозиторий с правом Contents, при подозрении отзовите его (<https://github.com/settings/tokens>).
 
 ## 🛠 Технологии
 

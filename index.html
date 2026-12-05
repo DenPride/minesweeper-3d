@@ -447,19 +447,17 @@
         }
 
         // ---------- Global leaderboard: shared between players via GitHub ----------
-        // How it works: records are stored in a JSON file inside a GitHub repo.
-        //   - reading uses the public raw URL (no token needed)
-        //   - writing needs a fine-grained Personal Access Token with
-        //     "Contents: Read and write" permission on that repo only.
-        // Best practice: put leaderboard.json in a separate tiny repo, so the
-        // token can never touch your main project. Leave GH.token empty to run
-        // fully offline (local-only ratings).
+        // How it works: records are stored in leaderboard.json inside a PUBLIC
+        // GitHub repo, so every player can read the shared table anonymously.
+        // Writing uses a fine-grained Personal Access Token with
+        // "Contents: Read and write" on that repo only. Leave GH.token empty
+        // to run fully offline (local-only ratings).
         const GH = {
             owner: 'DenPride',
-            repo: 'minesweeper-3d',
+            repo: 'miner_br',
             file: 'leaderboard.json',
             branch: 'main',
-            token: '' // <-- paste your fine-grained PAT here (or leave empty)
+            token: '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'
         };
         const GH_RAW = 'https://raw.githubusercontent.com/' + GH.owner + '/' + GH.repo + '/' + GH.branch + '/' + GH.file;
         const GH_API = 'https://api.github.com/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.file + '?ref=' + GH.branch;
