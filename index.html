@@ -497,10 +497,21 @@
         }
         async function fetchGlobalLB() {
             try {
-                const res = await fetch(GH_RAW + '?cb=' + Date.now(), { cache: 'no-store' });
-                if (res.status === 404) { globalLoaded = true; return; } // file not created yet
-                if (!res.ok) throw new Error('http ' + res.status);
-                const data = JSON.parse(await res.text());
+                let data = null;
+                // prefer the worker endpoint: it fetches GitHub fresh server-side,
+                // bypassing raw.githubusercontent CDN caching
+                if (LB_WORKER) {
+                    try {
+                        const wr = await fetch(LB_WORKER + '/leaderboard?cb=' + Date.now(), { cache: 'no-store' });
+                        if (wr.ok) data = JSON.parse(await wr.text());
+                    } catch (e) { /* fall through to raw */ }
+                }
+                if (!data) {
+                    const res = await fetch(GH_RAW + '?cb=' + Date.now(), { cache: 'no-store' });
+                    if (res.status === 404) { globalLoaded = true; return; } // file not created yet
+                    if (!res.ok) throw new Error('http ' + res.status);
+                    data = JSON.parse(await res.text());
+                }
                 if (data && typeof data === 'object') { globalLB = data; globalLoaded = true; renderLB(); }
             } catch (e) { /* offline or blocked — local ratings still work */ }
         }
