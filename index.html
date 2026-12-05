@@ -449,16 +449,17 @@
         // ---------- Global leaderboard: shared between players via GitHub ----------
         // How it works: records are stored in leaderboard.json inside a PUBLIC
         // GitHub repo, so every player can read the shared table anonymously.
-        // Writing uses a fine-grained Personal Access Token with
-        // "Contents: Read and write" on that repo only. Leave GH.token empty
-        // to run fully offline (local-only ratings).
+        // Writing goes through a Cloudflare Worker proxy (LB_WORKER) that holds
+        // the GitHub token as a server-side secret — no token in this file.
         const GH = {
             owner: 'DenPride',
             repo: 'miner_br',
             file: 'leaderboard.json',
             branch: 'main',
-            token: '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'
+            token: '' // intentionally empty — writes go through the worker
         };
+        // Cloudflare Worker that proxies record submissions (set after deploy)
+        const LB_WORKER = '';
         const GH_RAW = 'https://raw.githubusercontent.com/' + GH.owner + '/' + GH.repo + '/' + GH.branch + '/' + GH.file;
         const GH_API = 'https://api.github.com/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.file + '?ref=' + GH.branch;
         let globalLB = null;      // { size: [records] } from the cloud
@@ -503,34 +504,17 @@
                 if (data && typeof data === 'object') { globalLB = data; globalLoaded = true; renderLB(); }
             } catch (e) { /* offline or blocked — local ratings still work */ }
         }
-        // Upload a fresh record to the shared file (fire-and-forget, retries once on conflict)
-        async function cloudSubmitRecord(size, entry, attempt) {
-            if (!GH.token || !entry) return;
+        // Submit a fresh record through the Cloudflare Worker proxy
+        // (fire-and-forget; the worker merges and writes leaderboard.json)
+        async function cloudSubmitRecord(size, entry) {
+            if (!LB_WORKER || !entry) return;
             try {
-                const res = await fetch(GH_API, { headers: { Authorization: 'Bearer ' + GH.token }, cache: 'no-store' });
-                let sha = null, data = {};
-                if (res.ok) {
-                    const j = await res.json();
-                    sha = j.sha;
-                    try { data = JSON.parse(b64decode(j.content || '')) || {}; } catch (e) { data = {}; }
-                } else if (res.status !== 404) {
-                    throw new Error('get ' + res.status);
-                }
-                const list = Array.isArray(data[size]) ? data[size] : [];
-                const dup = list.some(r => r && r.n === entry.n && r.t === entry.t && r.d === entry.d);
-                if (!dup) {
-                    list.push(entry);
-                    data[size] = list.sort((a, b) => a.t - b.t).slice(0, 25);
-                }
-                const body = { message: 'leaderboard: update record', branch: GH.branch, content: b64encode(JSON.stringify(data)) };
-                if (sha) body.sha = sha;
-                const put = await fetch(GH_API, {
-                    method: 'PUT',
-                    headers: { Authorization: 'Bearer ' + GH.token, 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body)
+                const res = await fetch(LB_WORKER + '/submit', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ size: String(size), entry: { n: entry.n, t: entry.t, d: entry.d } })
                 });
-                if (!put.ok && put.status === 409 && (attempt || 0) < 2) return cloudSubmitRecord(size, entry, (attempt || 0) + 1);
-                if (put.ok) fetchGlobalLB(); // refresh the merged view right away
+                if (res.ok) fetchGlobalLB(); // refresh the merged view right away
             } catch (e) { /* silently stay local */ }
         }
         function renderLB() {
