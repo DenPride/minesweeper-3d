@@ -443,12 +443,102 @@
             const trimmed = list.slice(0, 8);
             data[size] = trimmed;
             saveLB(data);
-            return { isNew: trimmed.indexOf(entry) !== -1 && trimmed[0] === entry };
+            return { entry, isNew: trimmed.indexOf(entry) !== -1 && trimmed[0] === entry };
+        }
+
+        // ---------- Global leaderboard: shared between players via GitHub ----------
+        // How it works: records are stored in a JSON file inside a GitHub repo.
+        //   - reading uses the public raw URL (no token needed)
+        //   - writing needs a fine-grained Personal Access Token with
+        //     "Contents: Read and write" permission on that repo only.
+        // Best practice: put leaderboard.json in a separate tiny repo, so the
+        // token can never touch your main project. Leave GH.token empty to run
+        // fully offline (local-only ratings).
+        const GH = {
+            owner: 'DenPride',
+            repo: 'minesweeper-3d',
+            file: 'leaderboard.json',
+            branch: 'main',
+            token: '' // <-- paste your fine-grained PAT here (or leave empty)
+        };
+        const GH_RAW = 'https://raw.githubusercontent.com/' + GH.owner + '/' + GH.repo + '/' + GH.branch + '/' + GH.file;
+        const GH_API = 'https://api.github.com/repos/' + GH.owner + '/' + GH.repo + '/contents/' + GH.file + '?ref=' + GH.branch;
+        let globalLB = null;      // { size: [records] } from the cloud
+        let globalLoaded = false; // did the last fetch succeed?
+
+        function b64encode(str) {
+            const bytes = new TextEncoder().encode(str);
+            let bin = '';
+            for (const b of bytes) bin += String.fromCharCode(b);
+            return btoa(bin);
+        }
+        function b64decode(b64) {
+            const bin = atob(b64.replace(/\s+/g, ''));
+            const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+            return new TextDecoder().decode(bytes);
+        }
+        // Merge local + cloud records, drop duplicates (same nick/time/date), keep top 8
+        function mergeLB(localData, cloudData) {
+            const merged = {};
+            for (const src of [localData, cloudData]) {
+                if (!src || typeof src !== 'object') continue;
+                for (const size in src) {
+                    if (Array.isArray(src[size])) merged[size] = (merged[size] || []).concat(src[size]);
+                }
+            }
+            for (const size in merged) {
+                const seen = new Set();
+                merged[size] = merged[size]
+                    .filter(r => r && typeof r.t === 'number')
+                    .filter(r => { const k = (r.n || '') + '|' + r.t + '|' + (r.d || 0); if (seen.has(k)) return false; seen.add(k); return true; })
+                    .sort((a, b) => a.t - b.t)
+                    .slice(0, 8);
+            }
+            return merged;
+        }
+        async function fetchGlobalLB() {
+            try {
+                const res = await fetch(GH_RAW + '?cb=' + Date.now(), { cache: 'no-store' });
+                if (res.status === 404) { globalLoaded = true; return; } // file not created yet
+                if (!res.ok) throw new Error('http ' + res.status);
+                const data = JSON.parse(await res.text());
+                if (data && typeof data === 'object') { globalLB = data; globalLoaded = true; renderLB(); }
+            } catch (e) { /* offline or blocked — local ratings still work */ }
+        }
+        // Upload a fresh record to the shared file (fire-and-forget, retries once on conflict)
+        async function cloudSubmitRecord(size, entry, attempt) {
+            if (!GH.token || !entry) return;
+            try {
+                const res = await fetch(GH_API, { headers: { Authorization: 'Bearer ' + GH.token }, cache: 'no-store' });
+                let sha = null, data = {};
+                if (res.ok) {
+                    const j = await res.json();
+                    sha = j.sha;
+                    try { data = JSON.parse(b64decode(j.content || '')) || {}; } catch (e) { data = {}; }
+                } else if (res.status !== 404) {
+                    throw new Error('get ' + res.status);
+                }
+                const list = Array.isArray(data[size]) ? data[size] : [];
+                const dup = list.some(r => r && r.n === entry.n && r.t === entry.t && r.d === entry.d);
+                if (!dup) {
+                    list.push(entry);
+                    data[size] = list.sort((a, b) => a.t - b.t).slice(0, 25);
+                }
+                const body = { message: 'leaderboard: update record', branch: GH.branch, content: b64encode(JSON.stringify(data)) };
+                if (sha) body.sha = sha;
+                const put = await fetch(GH_API, {
+                    method: 'PUT',
+                    headers: { Authorization: 'Bearer ' + GH.token, 'Content-Type': 'application/json' },
+                    body: JSON.stringify(body)
+                });
+                if (!put.ok && put.status === 409 && (attempt || 0) < 2) return cloudSubmitRecord(size, entry, (attempt || 0) + 1);
+                if (put.ok) fetchGlobalLB(); // refresh the merged view right away
+            } catch (e) { /* silently stay local */ }
         }
         function renderLB() {
-            const data = loadLB();
+            const data = mergeLB(loadLB(), globalLB);
             const list = (data[gridSize] || []).slice(0, 8);
-            document.getElementById('lbSubtitle').textContent = 'Лучшие времена — куб ' + gridSize + '×' + gridSize;
+            document.getElementById('lbSubtitle').textContent = 'Лучшие времена — куб ' + gridSize + '×' + gridSize + (globalLoaded ? ' · 🌐 онлайн' : '');
             const box = document.getElementById('lbList');
             if (!list.length) {
                 box.innerHTML = '<div class="lb-empty">Пока нет рекордов.<br>Выиграйте партию, чтобы попасть в таблицу!</div>';
@@ -464,6 +554,7 @@
         }
         function openLB() {
             try { lbNameInput.value = getNick(); } catch (e) {}
+            fetchGlobalLB(); // pull the latest shared records every time the panel opens
             renderLB();
             document.getElementById('lbBackdrop').classList.add('show');
             sfx.click();
@@ -1879,6 +1970,7 @@
                 gameState = 'won';
                 stopTimer();
                 const rec = addRecord(gridSize, timer);
+                cloudSubmitRecord(gridSize, rec.entry); // share with other players (no-op without a token)
                 const recordNote = rec.isNew
                     ? '<span class="sub">⭐ Новый рекорд для ' + gridSize + '×' + gridSize + '! Нажмите сюда — новая игра</span>'
                     : '🏆 Победа за ' + formatTime(timer) + '!<span class="sub">Нажмите сюда — новая игра</span>';
@@ -2588,6 +2680,7 @@
         rebuild(gridSize);
         playIntro();
         animate();
+        fetchGlobalLB(); // load shared leaderboard in the background
         // ask for a nickname shortly after the intro, only on first launch
         setTimeout(askNick, 1700);
     </script>
