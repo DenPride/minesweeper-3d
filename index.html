@@ -525,7 +525,12 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ size: String(size), entry: { n: entry.n, t: entry.t, d: entry.d } })
                 });
-                if (res.ok) fetchGlobalLB(); // refresh the merged view right away
+                if (res.ok) {
+                    // show my record instantly (the CDN may lag a few minutes)
+                    globalLB = mergeLB(globalLB || {}, { [String(size)]: [entry] });
+                    renderLB();
+                    fetchGlobalLB(); // refresh from the cloud in the background
+                }
             } catch (e) { /* silently stay local */ }
         }
         function renderLB() {
