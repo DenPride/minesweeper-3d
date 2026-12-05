@@ -121,6 +121,12 @@
         #soundBtn.muted svg .waves { display: none; }
         #soundBtn.muted svg .slash { display: block; }
         #soundBtn svg .slash { display: none; stroke: #e94560; }
+
+        /* ---------- Settings gear (mobile only) + action button wrapper ---------- */
+        #settingsBtn { display: none; width: 50px; height: 50px; border-radius: 16px; border: 1px solid rgba(255,255,255,.14); background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14); cursor: pointer; align-items: center; justify-content: center; transition: transform .18s ease, filter .18s ease; }
+        #settingsBtn svg { width: 22px; height: 22px; stroke: #cdd7ea; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: stroke .15s ease, transform .3s ease; }
+        #settingsBtn.active svg { stroke: #e94560; transform: rotate(60deg); }
+        #settingsBtn:active { transform: scale(.94); }
         #resetBtn:hover { transform: translateY(-2px); box-shadow: 0 14px 36px rgba(233,69,96,.55), inset 0 1px 0 rgba(255,255,255,.28); filter: brightness(1.08); }
         #resetBtn:active { transform: translateY(0) scale(.96); box-shadow: 0 6px 18px rgba(233,69,96,.4); }
 
@@ -204,6 +210,27 @@
             .skin-panel { padding: 6px 9px 5px; }
             .skin-btn { width: 24px; height: 24px; border-radius: 7px; }
         }
+
+        /* ---------- Mobile layout: every control lives at the bottom,
+           the game field stays completely unobstructed ---------- */
+        @media (max-width: 620px), (pointer: coarse) {
+            /* Bottom action bar: settings, leaderboard, sound, new game */
+            #actionBtns { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 9px; z-index: 120; }
+            #actionBtns > button { position: static; top: auto; right: auto; left: auto; }
+            #settingsBtn { display: flex; }
+            .hint { display: none; }
+
+            /* Stats sit just above the button bar */
+            .topbar { top: auto; bottom: calc(74px + env(safe-area-inset-bottom, 0px)); left: 50%; right: auto; transform: translateX(-50%); }
+
+            /* Settings become a slide-up sheet behind the button bar */
+            .left-rail { top: auto; left: 10px; right: 10px; bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 110; gap: 8px; max-height: min(56vh, 430px); overflow-y: auto; overscroll-behavior: contain; transform: translateY(calc(100% + 90px)); transition: transform .3s ease; }
+            .left-rail.open { transform: translateY(0); }
+            .size-control { min-width: 0; width: 100%; }
+
+            /* Keyboard bar clears the button row */
+            #kbBar { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+        }
     </style>
 </head>
 <body>    <canvas id="gameCanvas"></canvas>
@@ -269,9 +296,21 @@
     </div>
     </div><!-- /left-rail -->
 
-    <button id="lbBtn" title="Таблица лидеров" aria-label="Таблица лидеров">
-        <svg viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 4.8"/><path d="M17 6h2.5a2.5 2.5 0 0 1-2.6 4.8"/></svg>
-    </button>
+    <div id="actionBtns">
+        <button id="settingsBtn" title="Настройки" aria-label="Настройки">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
+        <button id="lbBtn" title="Таблица лидеров" aria-label="Таблица лидеров">
+            <svg viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 4.8"/><path d="M17 6h2.5a2.5 2.5 0 0 1-2.6 4.8"/></svg>
+        </button>
+        <button id="soundBtn" title="Звук" aria-label="Переключить звук">
+            <svg viewBox="0 0 24 24"><path d="M11 5 6.5 9H3v6h3.5L11 19V5z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="waves" d="M18 6a9 9 0 0 1 0 12"/><line class="slash" x1="4" y1="4" x2="20" y2="20"/></svg>
+        </button>
+        <button id="resetBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+            <span class="btn-text">Новая игра</span>
+        </button>
+    </div><!-- /actionBtns -->
 
     <div class="lb-backdrop" id="lbBackdrop">
         <div class="lb-panel">
@@ -289,14 +328,6 @@
         </div>
     </div>
 
-    <button id="soundBtn" title="Звук" aria-label="Переключить звук">
-        <svg viewBox="0 0 24 24"><path d="M11 5 6.5 9H3v6h3.5L11 19V5z"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="waves" d="M18 6a9 9 0 0 1 0 12"/><line class="slash" x1="4" y1="4" x2="20" y2="20"/></svg>
-    </button>
-
-    <button id="resetBtn">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
-        <span class="btn-text">Новая игра</span>
-    </button>
 
     <div class="hint">
         <span><b>ЛКМ</b> — открыть (сквозь открытые)</span><i></i>
@@ -2041,7 +2072,9 @@
         if (window.visualViewport) {
             const placeKbBar = () => {
                 const offset = Math.max(0, window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop);
-                kbBar.style.bottom = 'calc(16px + env(safe-area-inset-bottom, 0px) + ' + offset + 'px)';
+                // on phones the action-button row lives at the bottom, so lift the bar above it
+                const base = (window.matchMedia('(pointer: coarse)').matches || window.innerWidth <= 620) ? 76 : 16;
+                kbBar.style.bottom = 'calc(' + base + 'px + env(safe-area-inset-bottom, 0px) + ' + offset + 'px)';
             };
             window.visualViewport.addEventListener('resize', placeKbBar);
             window.visualViewport.addEventListener('scroll', placeKbBar);
@@ -2062,6 +2095,8 @@
 
         canvas.addEventListener('touchstart', (e) => {
             e.preventDefault();
+            // tapping the field closes the mobile settings sheet
+            if (leftRail.classList.contains('open')) closeSettingsSheet();
             if (e.touches.length === 1) {
                 const t = e.touches[0];
                 lastX = t.clientX;
@@ -2231,6 +2266,19 @@
         cutToggle.addEventListener('click', () => {
             cutPanel.classList.toggle('collapsed');
             cutToggle.setAttribute('aria-expanded', String(!cutPanel.classList.contains('collapsed')));
+            if (typeof sfx !== 'undefined' && sfx.click) sfx.click();
+        });
+
+        // Mobile: the gear button slides the settings rail up as a bottom sheet
+        const leftRail = document.getElementById('leftRail');
+        const settingsBtn = document.getElementById('settingsBtn');
+        function closeSettingsSheet() {
+            leftRail.classList.remove('open');
+            settingsBtn.classList.remove('active');
+        }
+        settingsBtn.addEventListener('click', () => {
+            const open = leftRail.classList.toggle('open');
+            settingsBtn.classList.toggle('active', open);
             if (typeof sfx !== 'undefined' && sfx.click) sfx.click();
         });
 
