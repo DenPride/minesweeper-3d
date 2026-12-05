@@ -27,7 +27,9 @@
         .stat .value { font-size: 1.55rem; font-weight: 800; letter-spacing: .02em; font-variant-numeric: tabular-nums; background: linear-gradient(160deg, #ffffff 20%, #ffd9e0 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 
         /* ---------- Size control ---------- */
-        .size-control { position: absolute; top: 22px; left: 22px; z-index: 100; min-width: 238px; padding: 15px 20px 13px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14); pointer-events: auto; }
+        .left-rail { position: absolute; top: 22px; left: 22px; z-index: 100; display: flex; flex-direction: column; gap: 14px; pointer-events: none; }
+        .left-rail > * { pointer-events: auto; }
+        .size-control { min-width: 238px; padding: 15px 20px 13px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14); pointer-events: auto; }
         .size-control .head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 16px; }
         .size-control label { font-size: .66rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #8f9bb3; cursor: pointer; }
         .size-control .value-badge { font-size: 1.05rem; font-weight: 800; color: #fff; background: linear-gradient(135deg, #e94560, #c23b52); padding: 3px 12px; border-radius: 9px; box-shadow: 0 4px 14px rgba(233,69,96,.4); font-variant-numeric: tabular-nums; }
@@ -39,7 +41,7 @@
         .size-control .scale { display: flex; justify-content: space-between; margin-top: 7px; font-size: .68rem; color: #66738c; font-weight: 600; letter-spacing: .08em; }
 
         /* ---------- Skin selector ---------- */
-        .skin-panel { position: absolute; top: 172px; left: 22px; z-index: 100; padding: 13px 16px 12px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14); pointer-events: auto; }
+        .skin-panel { padding: 13px 16px 12px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); border: 1px solid rgba(255,255,255,.14); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14); pointer-events: auto; }
         .skin-toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; background: none; border: 0; padding: 0 2px; margin-bottom: 10px; cursor: pointer; font-size: .66rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #8f9bb3; transition: color .15s ease; }
         .skin-toggle:hover { color: #cdd7ea; }
         .skin-toggle svg { width: 14px; height: 14px; stroke: currentColor; fill: none; transition: transform .28s ease; flex: none; margin-left: auto; }
@@ -52,6 +54,19 @@
         .skin-panel.collapsed .skin-toggle svg { display: none; }
         .skin-panel.collapsed .skin-row { display: none; }
         .skin-panel.collapsed .skin-preview { width: 36px; height: 36px; border-radius: 10px; }
+
+        /* Cut-away panel: hide outer layers of the cube */
+        .cut-panel .cut-body { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
+        .cut-panel.collapsed .cut-body { display: none; }
+        .cut-panel.skin-panel.collapsed .skin-toggle > span { display: inline; }
+        .cut-panel.skin-panel.collapsed .skin-toggle svg { display: block; }
+        .cut-row { display: flex; align-items: center; gap: 10px; }
+        .cut-label { width: 14px; font-size: .68rem; font-weight: 800; color: #cdd7ea; text-transform: uppercase; letter-spacing: .06em; }
+        .cut-badge { min-width: 28px; text-align: center; font-size: .78rem; font-weight: 800; color: #fff; background: linear-gradient(135deg,#e94560,#c23b52); border-radius: 7px; padding: 2px 7px; font-variant-numeric: tabular-nums; box-shadow: 0 3px 10px rgba(233,69,96,.35); }
+        .cut-panel input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 80px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, #e94560 var(--fill, 0%), rgba(255,255,255,.14) var(--fill, 0%)); outline: none; cursor: pointer; }
+        .cut-panel input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 3px solid #e94560; box-shadow: 0 2px 10px rgba(233,69,96,.5); cursor: grab; transition: transform .15s ease; }
+        .cut-panel input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+        .cut-panel input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #e94560; cursor: grab; }
         .skin-btn { width: 38px; height: 38px; border-radius: 12px; border: 2px solid rgba(255,255,255,.16); cursor: pointer; position: relative; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; padding: 0; }
         .skin-btn:hover { transform: translateY(-2px) scale(1.06); }
         .skin-btn.active { border-color: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.22), 0 4px 16px rgba(0,0,0,.4); }
@@ -153,8 +168,9 @@
             .stat .label { font-size: .58rem; margin-bottom: 3px; }
             .stat .value { font-size: 1.1rem; }
             .hint { display: none; }
-            .size-control { top: 14px; left: 14px; min-width: 200px; padding: 12px 16px 11px; }
-            .skin-panel { top: 150px; bottom: auto; left: 14px; padding: 10px 13px 9px; }
+            .left-rail { top: 14px; left: 14px; gap: 10px; }
+            .size-control { min-width: 200px; padding: 12px 16px 11px; }
+            .skin-panel { padding: 10px 13px 9px; }
             #resetBtn { top: 14px; right: 14px; padding: 11px 18px; font-size: .78rem; }
             #soundBtn { top: 14px; right: 158px; width: 44px; height: 44px; border-radius: 13px; }
             #lbBtn { top: 14px; right: 214px; width: 44px; height: 44px; border-radius: 13px; }
@@ -165,8 +181,9 @@
             .stat { padding: 7px 10px 6px; border-radius: 12px; }
             .stat .label svg { display: none; }
             .stat .value { font-size: .95rem; }
+            .left-rail { top: 14px; left: 10px; gap: 8px; }
             .size-control { min-width: 168px; padding: 10px 12px 9px; }
-            .skin-panel { top: 126px; left: 10px; padding: 8px 10px 7px; }
+            .skin-panel { padding: 8px 10px 7px; }
             .skin-row { gap: 6px; }
             .skin-btn { width: 27px; height: 27px; border-radius: 8px; }
             #resetBtn .btn-text { display: none; }
@@ -178,7 +195,7 @@
 
         @media (max-height: 500px) and (orientation: landscape) {
             .topbar { bottom: 12px; left: auto; right: 14px; transform: none; }
-            .skin-panel { top: auto; bottom: 8px; }
+            .left-rail { gap: 8px; }
             .stat { padding: 5px 10px 4px; }
             .stat .label { display: none; }
             .skin-panel { padding: 6px 9px 5px; }
@@ -203,6 +220,7 @@
         </div>
     </div>
 
+    <div class="left-rail" id="leftRail">
     <div class="size-control">
         <div class="head">
             <label for="sizeSlider">Размер куба</label>
@@ -234,6 +252,19 @@
             <button class="skin-btn" data-skin="silver" title="Серебро" aria-label="Скин Серебро"></button>
         </div>
     </div>
+
+    <div class="skin-panel cut-panel collapsed" id="cutPanel">
+        <button class="skin-toggle" id="cutToggle" aria-expanded="false" title="Свернуть / развернуть панель среза">
+            <span>Срез куба</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="cut-body">
+            <div class="cut-row"><span class="cut-label">X</span><input type="range" id="cutX" min="0" max="5" step="1" value="0"><span class="cut-badge" id="cutValX">0</span></div>
+            <div class="cut-row"><span class="cut-label">Y</span><input type="range" id="cutY" min="0" max="5" step="1" value="0"><span class="cut-badge" id="cutValY">0</span></div>
+            <div class="cut-row"><span class="cut-label">Z</span><input type="range" id="cutZ" min="0" max="5" step="1" value="0"><span class="cut-badge" id="cutValZ">0</span></div>
+        </div>
+    </div>
+    </div><!-- /left-rail -->
 
     <button id="lbBtn" title="Таблица лидеров" aria-label="Таблица лидеров">
         <svg viewBox="0 0 24 24"><path d="M8 21h8"/><path d="M12 17v4"/><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4.5a2.5 2.5 0 0 0 2.6 4.8"/><path d="M17 6h2.5a2.5 2.5 0 0 1-2.6 4.8"/></svg>
@@ -1903,7 +1934,7 @@
 
             for (const hit of intersects) {
                 const idx = cellsMeshes.indexOf(hit.object);
-                if (idx >= 0 && !cells[idx].isOpen) return idx;
+                if (idx >= 0 && !cells[idx].isOpen && !isCellHidden(cells[idx])) return idx;
             }
             return -1;
         }
@@ -2135,12 +2166,51 @@
         syncDensityFill();
         updateDensityBadge();
 
+        // ---------- Cut-away sliders: hide outer layers of the cube to peek inside ----------
+        const cutPanel = document.getElementById('cutPanel');
+        const cutToggle = document.getElementById('cutToggle');
+        let cutLevels = { x: 0, y: 0, z: 0 };
+        function isCellHidden(c) { return c.x < cutLevels.x || c.y < cutLevels.y || c.z < cutLevels.z; }
+        function syncCutFill(sl) {
+            const pct = (sl.max - sl.min) > 0 ? ((sl.value - sl.min) / (sl.max - sl.min)) * 100 : 0;
+            sl.style.setProperty('--fill', pct + '%');
+        }
+        function applyCuts() {
+            for (let i = 0; i < cellsMeshes.length; i++) cellsMeshes[i].visible = !isCellHidden(cells[i]);
+            if (hoveredIndex >= 0 && isCellHidden(cells[hoveredIndex])) {
+                setHoverEmissive(hoveredIndex, false); hoveredIndex = -1; canvas.style.cursor = '';
+            }
+        }
+        function setupCutSliders() {
+            for (const ax of ['x', 'y', 'z']) {
+                const sl = document.getElementById('cut' + ax.toUpperCase());
+                const badge = document.getElementById('cutVal' + ax.toUpperCase());
+                cutLevels[ax] = 0;
+                sl.max = String(Math.max(0, gridSize - 1));
+                sl.value = '0';
+                badge.textContent = '0';
+                syncCutFill(sl);
+                sl.oninput = () => {
+                    cutLevels[ax] = parseInt(sl.value, 10) || 0;
+                    badge.textContent = sl.value;
+                    syncCutFill(sl);
+                    applyCuts();
+                };
+            }
+        }
+        cutToggle.addEventListener('click', () => {
+            cutPanel.classList.toggle('collapsed');
+            cutToggle.setAttribute('aria-expanded', String(!cutPanel.classList.contains('collapsed')));
+            if (typeof sfx !== 'undefined' && sfx.click) sfx.click();
+        });
+
         // Rebuild the whole board for a given size
         function rebuild(N) {
             gridSize = N;
             try { localStorage.setItem('miner3d_size', String(N)); } catch (e) {}
             mineCount = computeMineCount(N);
             updateDensityBadge();
+            setupCutSliders();
             clearExplosions();
             clearConfetti();
             pendingReveals.length = 0;
