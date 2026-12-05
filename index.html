@@ -91,6 +91,10 @@
         .lb-name-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: .66rem; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #8f9bb3; }
         .lb-name-row input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 11px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #fff; font-family: inherit; font-size: .85rem; font-weight: 600; letter-spacing: .02em; outline: none; transition: border-color .15s ease, background .15s ease; }
         .lb-name-row input:focus { border-color: rgba(233,69,96,.7); background: rgba(255,255,255,.1); }
+        .lb-actions { display: flex; gap: 8px; margin-top: 12px; }
+        .lb-action-btn { flex: 1; padding: 9px 10px; border-radius: 11px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.07); color: #cdd7ea; font-family: inherit; font-size: .72rem; font-weight: 700; letter-spacing: .04em; cursor: pointer; transition: filter .15s ease, background .15s ease; }
+        .lb-action-btn:hover { filter: brightness(1.25); background: rgba(255,255,255,.12); }
+        .lb-storage-note { margin-top: 10px; font-size: .68rem; font-weight: 600; color: #f0b429; line-height: 1.4; }
         .lb-name-row input::placeholder { color: #5c6880; }
         #soundBtn { position: absolute; top: 22px; right: 196px; z-index: 100; width: 50px; height: 50px; border-radius: 16px; border: 1px solid rgba(255,255,255,.14); background: linear-gradient(160deg, rgba(255,255,255,.10), rgba(255,255,255,.03)); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 12px 34px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.14); cursor: pointer; display: flex; align-items: center; justify-content: center; transition: transform .18s ease, filter .18s ease; }
         #soundBtn svg { width: 21px; height: 21px; stroke: #fff; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -206,6 +210,12 @@
         </div>
         <input type="range" id="sizeSlider" min="4" max="10" step="1" value="6">
         <div class="scale"><span>4</span><span>10</span></div>
+        <div class="head" style="margin-top:16px">
+            <label for="densitySlider">Мины</label>
+            <span class="value-badge" id="densityValue">26 · 12%</span>
+        </div>
+        <input type="range" id="densitySlider" min="5" max="30" step="1" value="12">
+        <div class="scale"><span>5%</span><span>30%</span></div>
     </div>
 
     <div class="skin-panel" id="skinPanel">
@@ -240,6 +250,12 @@
                 <span>Ваш ник</span>
                 <input id="lbNameInput" maxlength="16" placeholder="Игрок" autocomplete="off">
             </div>
+            <div class="lb-actions">
+                <button class="lb-action-btn" id="lbExport">💾 Экспорт</button>
+                <button class="lb-action-btn" id="lbImport">📂 Импорт</button>
+                <input type="file" id="lbImportFile" accept=".json,application/json" style="display:none">
+            </div>
+            <div class="lb-storage-note" id="lbStorageNote" hidden>⚠️ Автосохранение недоступно в этом режиме — сохраняйте рейтинг через «Экспорт»</div>
             <div class="lb-list" id="lbList"></div>
         </div>
     </div>
@@ -341,10 +357,13 @@
 
         // ---------- Leaderboard (best times per cube size, localStorage) ----------
         const LB_KEY = 'miner3d_leaderboard';
+        let memLB = null; // in-memory mirror: keeps ratings alive within a session even when localStorage is blocked
         function loadLB() {
-            try { return JSON.parse(localStorage.getItem(LB_KEY)) || {}; } catch (e) { return {}; }
+            try { const v = JSON.parse(localStorage.getItem(LB_KEY)) || {}; if (Object.keys(v).length) return v; } catch (e) {}
+            return memLB || {};
         }
         function saveLB(data) {
+            memLB = data;
             try { localStorage.setItem(LB_KEY, JSON.stringify(data)); } catch (e) {}
         }
         function getNick() {
@@ -422,6 +441,44 @@
         }
         nickBtn.addEventListener('click', confirmNick);
         nickInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNick(); });
+
+        // ---------- Rating persistence: export / import JSON (works even where localStorage is blocked) ----------
+        const storageOK = (() => { try { localStorage.setItem('__miner3d_t', '1'); localStorage.removeItem('__miner3d_t'); return true; } catch (e) { return false; } })();
+        if (!storageOK) document.getElementById('lbStorageNote').hidden = false;
+        document.getElementById('lbExport').addEventListener('click', () => {
+            const payload = { v: 1, nick: getNick(), leaderboard: loadLB() };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'minesweeper3d_rating.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+            if (typeof sfx !== 'undefined' && sfx.click) sfx.click();
+        });
+        const lbImportFile = document.getElementById('lbImportFile');
+        document.getElementById('lbImport').addEventListener('click', () => lbImportFile.click());
+        lbImportFile.addEventListener('change', () => {
+            const file = lbImportFile.files && lbImportFile.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const data = JSON.parse(reader.result);
+                    const lb = data.leaderboard || data; // accept wrapped or raw format
+                    const merged = loadLB();
+                    for (const size in lb) {
+                        const list = Array.isArray(lb[size]) ? lb[size] : [];
+                        const cur = merged[size] || [];
+                        merged[size] = cur.concat(list).sort((a, b) => a.t - b.t).slice(0, 8);
+                    }
+                    saveLB(merged);
+                    if (data.nick) { try { localStorage.setItem('miner3d_nick', String(data.nick)); lbNameInput.value = data.nick; } catch (e) {} }
+                    renderLB();
+                } catch (e) { alert('Не удалось прочитать файл рейтинга'); }
+            };
+            reader.readAsText(file);
+            lbImportFile.value = '';
+        });
 
         // Collapsible skin panel (state remembered between reloads)
         const skinPanel = document.getElementById('skinPanel');
@@ -690,8 +747,9 @@
         const sizeSlider = document.getElementById('sizeSlider');
         const sizeValue = document.getElementById('sizeValue');
 
+        let mineDensity = 12; // % of cube volume — user-adjustable via the Мины slider
         function computeMineCount(N) {
-            return Math.max(10, Math.round(N * N * N * 0.12));
+            return Math.max(10, Math.round(N * N * N * mineDensity / 100));
         }
 
         // Helpers for canvas textures
@@ -2057,10 +2115,32 @@
             rebuild(parseInt(sizeSlider.value, 10));
         });
 
+        // Mine density slider (% of cube volume)
+        const densitySlider = document.getElementById('densitySlider');
+        const densityValue = document.getElementById('densityValue');
+        function syncDensityFill() {
+            const pct = ((densitySlider.value - densitySlider.min) / (densitySlider.max - densitySlider.min)) * 100;
+            densitySlider.style.setProperty('--fill', pct + '%');
+        }
+        function updateDensityBadge() {
+            densityValue.textContent = computeMineCount(gridSize) + ' · ' + densitySlider.value + '%';
+        }
+        try { const d = parseInt(localStorage.getItem('miner3d_density'), 10); if (d >= 5 && d <= 30) { mineDensity = d; densitySlider.value = d; } } catch (e) {}
+        densitySlider.addEventListener('input', () => { updateDensityBadge(); syncDensityFill(); });
+        densitySlider.addEventListener('change', () => {
+            mineDensity = parseInt(densitySlider.value, 10);
+            try { localStorage.setItem('miner3d_density', String(mineDensity)); } catch (e) {}
+            rebuild(gridSize); // regenerate the board with the new mine count
+        });
+        syncDensityFill();
+        updateDensityBadge();
+
         // Rebuild the whole board for a given size
         function rebuild(N) {
             gridSize = N;
+            try { localStorage.setItem('miner3d_size', String(N)); } catch (e) {}
             mineCount = computeMineCount(N);
+            updateDensityBadge();
             clearExplosions();
             clearConfetti();
             pendingReveals.length = 0;
@@ -2343,7 +2423,11 @@
             }
         });
 
-        // Start the game
+        // Start the game — restore the saved cube size first so the leaderboard matches
+        try {
+            const s = parseInt(localStorage.getItem('miner3d_size'), 10);
+            if (s >= 4 && s <= 10) { gridSize = s; sizeSlider.value = s; sizeValue.textContent = s; syncSliderFill(); }
+        } catch (e) {}
         rebuild(gridSize);
         playIntro();
         animate();
