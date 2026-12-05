@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>3D Minesweeper</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -16,7 +16,7 @@
             min-height: 100vh; overflow: hidden; color: #fff;
         }
         body::before { content: ''; position: fixed; inset: 0; background: radial-gradient(ellipse at center, transparent 52%, rgba(0,0,0,.5) 100%); pointer-events: none; z-index: 50; }
-        #gameCanvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+        #gameCanvas { display: block; width: 100vw; height: 100vh; cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
         #gameCanvas:active { cursor: grabbing; }
 
         /* ---------- Top stats bar ---------- */
@@ -1742,6 +1742,96 @@
                 }
                 placeFlag(index);
             }
+        });
+
+        // ---------- Touch controls ----------
+        // Tap = reveal cell · long press = flag · one-finger drag = orbit · pinch = zoom
+        let touchMoved = 0;
+        let longPressTimer = null;
+        let longPressFired = false;
+        let multiTouch = false;
+        let pinchStartDist = 0;
+        let pinchStartOrbit = 0;
+
+        function cancelLongPress() {
+            if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        }
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1) {
+                const t = e.touches[0];
+                lastX = t.clientX;
+                lastY = t.clientY;
+                touchMoved = 0;
+                longPressFired = false;
+                multiTouch = false;
+                cancelLongPress();
+                longPressTimer = setTimeout(() => {
+                    if (touchMoved < 12 && !gameOver) {
+                        const index = getClickedCellIndex({ clientX: lastX, clientY: lastY });
+                        if (index >= 0) {
+                            longPressFired = true;
+                            if (mines.length === 0) generateMines(index);
+                            placeFlag(index);
+                            if (navigator.vibrate) navigator.vibrate(40);
+                        }
+                    }
+                }, 450);
+            } else if (e.touches.length === 2) {
+                cancelLongPress();
+                multiTouch = true;
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                pinchStartDist = Math.hypot(dx, dy);
+                pinchStartOrbit = orbitDist;
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (e.touches.length === 1 && !multiTouch) {
+                const t = e.touches[0];
+                const dx = t.clientX - lastX;
+                const dy = t.clientY - lastY;
+                touchMoved += Math.abs(dx) + Math.abs(dy);
+                if (touchMoved > 12) cancelLongPress();
+                orbitYaw -= dx * 0.0055;
+                orbitPitch = Math.max(0.15, Math.min(1.45, orbitPitch + dy * 0.0055));
+                lastX = t.clientX;
+                lastY = t.clientY;
+                updateCamera();
+            } else if (e.touches.length === 2 && pinchStartDist > 0) {
+                const dx = e.touches[0].clientX - e.touches[1].clientX;
+                const dy = e.touches[0].clientY - e.touches[1].clientY;
+                const dist = Math.hypot(dx, dy);
+                const minDist = baseDist * 0.45;
+                const maxDist = baseDist * 2.6;
+                orbitDist = Math.max(minDist, Math.min(maxDist, pinchStartOrbit * (pinchStartDist / dist)));
+                updateCamera();
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+            cancelLongPress();
+            if (e.touches.length === 0) {
+                // clean tap (no drag, no pinch, no long press) -> reveal cell
+                if (!multiTouch && !longPressFired && touchMoved < 12 && !gameOver) {
+                    const index = getClickedCellIndex({ clientX: lastX, clientY: lastY });
+                    if (index >= 0) {
+                        if (mines.length === 0) generateMines(index);
+                        revealCell(index);
+                    }
+                }
+                multiTouch = false;
+                pinchStartDist = 0;
+            }
+        }, { passive: false });
+
+        canvas.addEventListener('touchcancel', () => {
+            cancelLongPress();
+            multiTouch = false;
+            pinchStartDist = 0;
         });
 
         // Reset button
