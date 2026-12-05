@@ -109,6 +109,19 @@
         .message.clickable:hover { transform: translate(-50%, -50%) scale(1.04); filter: brightness(1.12); }
         .message.clickable:active { transform: translate(-50%, -50%) scale(.97); }
         .message .sub { display: block; margin-top: 10px; font-size: .8rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+
+        /* First-run nickname modal */
+        .nick-overlay { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: rgba(5,8,20,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity .4s ease; }
+        .nick-overlay.show { opacity: 1; pointer-events: auto; }
+        .nick-card { background: rgba(16,20,40,.94); border: 1px solid rgba(255,255,255,.14); border-radius: 20px; padding: 30px 34px; text-align: center; box-shadow: 0 24px 70px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.08); transform: scale(.9) translateY(12px); transition: transform .45s cubic-bezier(.2,1.3,.35,1); max-width: 86vw; width: 320px; }
+        .nick-overlay.show .nick-card { transform: scale(1) translateY(0); }
+        .nick-title { color: #e8edf7; font-weight: 800; font-size: 1.15rem; letter-spacing: .02em; }
+        .nick-hint { margin-top: 6px; color: #8b97b2; font-size: .78rem; font-weight: 600; }
+        .nick-card input { margin-top: 16px; width: 100%; box-sizing: border-box; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.18); border-radius: 12px; color: #fff; font-size: 1rem; font-weight: 600; padding: 12px 16px; text-align: center; outline: none; }
+        .nick-card input:focus { border-color: #e94560; box-shadow: 0 0 0 3px rgba(233,69,96,.25); }
+        .nick-btn { margin-top: 14px; width: 100%; border: none; border-radius: 12px; padding: 12px 16px; background: linear-gradient(135deg,#e94560,#c2314d); color: #fff; font-weight: 800; font-size: .92rem; letter-spacing: .07em; text-transform: uppercase; cursor: pointer; box-shadow: 0 10px 26px rgba(233,69,96,.35); transition: transform .15s ease, filter .15s ease; }
+        .nick-btn:hover { filter: brightness(1.12); transform: translateY(-1px); }
+        .nick-btn:active { transform: scale(.97); }
         .win { background: linear-gradient(135deg, rgba(0,184,148,.88), rgba(0,206,201,.78)); color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.35); }
         .lose { background: linear-gradient(135deg, rgba(231,76,60,.88), rgba(192,57,43,.78)); color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.35); }
 
@@ -247,6 +260,15 @@
         <span><b>Колесо</b> — зум</span>
     </div>
 
+    <div class="nick-overlay" id="nickOverlay">
+        <div class="nick-card">
+            <div class="nick-title">⛏️ Как тебя зовут, сапёр?</div>
+            <div class="nick-hint">Ник видят только твоя таблица лидеров и мины при проигрыше</div>
+            <input id="nickInput" maxlength="16" placeholder="Твой ник" autocomplete="off">
+            <button class="nick-btn" id="nickBtn">Играть</button>
+        </div>
+    </div>
+
     <div class="message" id="message"></div>
     <div id="flashOverlay"></div>
     <script>
@@ -380,6 +402,26 @@
                 try { localStorage.setItem('miner3d_nick', lbNameInput.value.trim()); } catch (e) {}
             }, 400);
         });
+
+        // ---------- First-run nickname gate: ask before playing if no nick yet ----------
+        const nickOverlay = document.getElementById('nickOverlay');
+        const nickInput = document.getElementById('nickInput');
+        const nickBtn = document.getElementById('nickBtn');
+        function confirmNick() {
+            const v = (nickInput.value || '').trim() || 'Игрок';
+            try { localStorage.setItem('miner3d_nick', v); } catch (e) {}
+            lbNameInput.value = v;
+            nickOverlay.classList.remove('show');
+            if (typeof sfx !== 'undefined' && sfx.click) sfx.click();
+        }
+        function askNick() {
+            if (getNick()) return; // already known — don't bother the player
+            nickInput.value = '';
+            nickOverlay.classList.add('show');
+            setTimeout(() => nickInput.focus(), 350);
+        }
+        nickBtn.addEventListener('click', confirmNick);
+        nickInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') confirmNick(); });
 
         // Collapsible skin panel (state remembered between reloads)
         const skinPanel = document.getElementById('skinPanel');
@@ -675,6 +717,11 @@
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(80, 80, 74, 0, Math.PI * 2);
+            ctx.fill();
+            // dark badge behind the digit: keeps numbers readable on light skins
+            ctx.fillStyle = 'rgba(8,12,24,0.66)';
+            ctx.beginPath();
+            ctx.arc(80, 80, 56, 0, Math.PI * 2);
             ctx.fill();
             // digit with dark outline for readability
             ctx.font = '800 84px Arial, sans-serif';
@@ -1502,20 +1549,178 @@
         }
 
         // Reveal cell and flood fill empty cells
-        let floodDepth = 0;
-        function revealCell(index) {
-            if (gameOver || cells[index].isOpen || cells[index].isFlagged) return;
-            const isRoot = floodDepth === 0;
-            floodDepth++;
+        // ---------- Reveal logic: single cells + animated cascade flood fill ----------
+        let pendingReveals = []; // { idx, at } — cells waiting for their cascade moment
 
+        function openCellNow(index) {
             const cell = cells[index];
+            if (cell.isOpen) return;
             cell.isOpen = true;
             setCellColor(cellsMeshes[index], 0x1e272e);
             setCellEmissive(cellsMeshes[index], 0xffffff);
             cellsMeshes[index].material.emissiveIntensity = 0.06;
             setCellOpacity(cellsMeshes[index], 0.4);
+            if (cell.neighborMines > 0) addNumberToCell(index, cell.neighborMines);
+            updateStats();
+        }
+
+        // BFS from the clicked empty cell; each ring opens ~55ms after the previous one
+        function startCascade(originIdx) {
+            const dist = new Map([[originIdx, 0]]);
+            const queue = [originIdx];
+            let maxD = 0;
+            while (queue.length) {
+                const idx = queue.shift();
+                const d = dist.get(idx);
+                const c = cells[idx];
+                // Classic flood fill: numbered cells are opened as a border,
+                // but the wave does NOT spread through them any further
+                if (c.neighborMines > 0) continue;
+                for (const [dx, dy, dz] of neighborOffsets) {
+                    const nx = c.x + dx, ny = c.y + dy, nz = c.z + dz;
+                    if (nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize && nz >= 0 && nz < gridSize) {
+                        const nIdx = (nz * gridSize + ny) * gridSize + nx;
+                        if (!dist.has(nIdx) && !cells[nIdx].isOpen && !cells[nIdx].isMine && !cells[nIdx].isFlagged) {
+                            dist.set(nIdx, d + 1);
+                            queue.push(nIdx);
+                            if (d + 1 > maxD) maxD = d + 1;
+                        }
+                    }
+                }
+            }
+            openCellNow(originIdx);
+            const now = clock.elapsedTime;
+            for (const [idx, d] of dist) {
+                if (d === 0) continue;
+                pendingReveals.push({ idx, at: now + d * 0.055 });
+            }
+            sfx.reveal();
+            // safety-net win check after the last cell opens
+            setTimeout(() => { updateStats(); checkWin(); }, (maxD * 0.055 + 0.2) * 1000);
+        }
+
+        // Taunts shown on every loss (randomly picked)
+        const LOSE_TAUNTS = [
+            'Мина терпеливо ждала именно тебя',
+            'Это была не клетка. Это была ЛОВУШКА',
+            'Сапёр? Скорее искатель приключений 😅',
+            'Гравитация 1 : Сапёр 0',
+            'Кто-то нажал на всё подряд, да?',
+            'Мины смеются. Тихо. Но смеются.',
+            'В следующий раз — с открытыми глазами 😉',
+            'Бабах! Звучало эффектно, честно',
+            'Даже флажок справился бы лучше',
+            'Minesweeper помнит всё…',
+            'Не расстраивайся. Ладно, расстраивайся.',
+            'Кубик выжил. Ты — нет.',
+            'Эта мина была твоей лучшей подругой?',
+            'Ход года — проигранного года',
+            'Мины аплодируют. Медленно и саркастично',
+            'Ты кликал вслепую, признайся',
+            'Кубик даже не удивлён',
+            'Официально: сегодня ты минёр-любитель',
+            'Где твоя удача? Ах да, её нет',
+            'Мина: «Попался!» · Ты: «Я всё контролировал»',
+            'Это был план? Не похоже, что план',
+            '1981 год звал. Сапёры тогда были строже',
+            'Твоя тактика — «авось». Тактика проиграла',
+            'Мины считают тебя шутником',
+            'Один клик — и карьера сапёра рухнула',
+            'Кубик смотрит на тебя с осуждением',
+            'Ты был так близко к победе… проиграть',
+            'Случайность? Нет, это стиль. Стиль проигрыша',
+            'Мина выбрала именно этот момент. Подло!',
+            'Сапёр со стажем так не делает. Обычно',
+            'Взрыв — лучшее, что случилось с этой клеткой сегодня',
+            'Попробуй партию без кликов. Сработает на 100%',
+            'Твой палец знал ответ. Голова промолчала',
+            'Эта клетка была подозрительно спокойной… и ты ей поверил',
+            'Куб 6×6 тебе мал? Попробуй поражение 4×4',
+            'Хрустальный кубик разбит. Как и твоя партия',
+            'Мины говорят: «мы видели лучшие игры»',
+            'Ты нажал случайно. Все верят? Нет',
+            'Статистика грустная, но мы рядом',
+            'Следующая мина — твоя. Или предыдущая. Без разницы',
+            'Сапёр! Сапёр! …ладно, ладно, я ушёл',
+            'Ты искал мину. Нашёл смысл жизни? Нет, взрыв',
+            'Мины веселятся весь вечер за твой счёт',
+            'Это было креативно неэффективно',
+            'Кубик: «я держался изо всех сил»',
+            'Твоя кликомания снова взяла верх',
+            'Мина была готова к диалогу. Ты — нет',
+            'Сегодня мины выигрывают. Завтра, может быть, ты',
+            'Флаг бы помог. Но флаги не спасли бы',
+            'Ты думал, это пустая клетка. Пустота ответила: «бум»',
+            'Хрусть! Это треснул твой рейтинг сапёра',
+            'Мины записывают тебя в свои',
+            'Всё было хорошо, пока ты не решил покликать',
+            'Эта партия войдёт в историю. Как пример',
+            'Кубик пережил ещё одну твою гениальную идею',
+            'Мины шепчут твоё имя. С насмешкой',
+            'Ты мог поставить флаг. Но выбрал путь смельчаков',
+            'Взрывы — это временно. Твоя репутация — почти навсегда',
+            'Мина знает всё. Мина ждала. Мина победила',
+            'Попробуй дышать. Помогает меньше, чем кажется',
+            'Твоя партия была короткой. Как твоя удача',
+            'Кубик говорит: «опять?» · Ты: «ещё разок»',
+            'Мины — лучшие слушатели. Они молчат и взрываются',
+            'Это была мина-сюрприз. Никто не просил сюрпризов',
+            'Сапёрская логика: сомневаешься — жми. Итог известен',
+            'Твой клик был смелым. Твоя клетка — мёртвой',
+            'Мины празднуют. Ты — нет',
+            'Осталась одна партия до поражения №100? Нет, просто поражение',
+            'Кубик устал от твоих экспериментов',
+            'Эта клетка была предупреждением. Предупреждений было 26',
+            'Мины говорят «спасибо за визит». Иронично',
+            'Ты близко! Слишком близко к мине',
+            'Дождь из осколков — бесплатное шоу от мин',
+            'Твой ход был гениален. Гениально неудачен',
+            'Мина-сюрприз: издание «не нажимай сюда»',
+            'Кубик вздохнул. Это был вздох кубика',
+            'Сегодня ты сапёр из рекламы: красиво и коротко',
+            'Мины запомнили. Надолго',
+            'Ты нажал. Мина была готова. Вселенная — нет',
+            'Следуй за сердцем. Оно у тебя есть? Тогда за головой',
+            'Эта партия — тренировка. Перед чем — загадка',
+            'Мины: «мы ещё здесь» · Ты: уже нет',
+            'Твой стиль игры называется «философия риска»',
+            'Взрыв прошёл на отлично. Сапёр — на тройку с минусом',
+            'Кубик держится. Держись и ты',
+            'Мины верят в тебя. У них странный вкус',
+            'Не переживай: у всех мин есть день рождения. Этот — твой',
+            'Ты кликал, как будто там конфетка',
+            'Мины любят твои клетки. Все до единой',
+            'Сапёр не плачет. Он ретранслирует взрывы',
+            'Эта клетка просила «не нажимай». Ты нажал',
+            'Твоя удача сегодня в отпуске',
+            'Мины смеются не над тобой. Над твоей тактикой',
+            'Кубик: 1 · Сапёр: 0 · Зрители аплодируют',
+            'Ты был почти сапёром. Почти',
+            'Мина выбила тебя из колеи. Буквально',
+            'Следующий раз будет хуже! …шутка. Может быть',
+            'Твой клик резонировал с миной. Резонанс — разрушение',
+            'Мины говорят: «мы скучали». Не верь им',
+            'Эта партия была бы лучше с флагами. Или без кликов',
+            'Кубик запомнил этот клик. На всякий случай',
+            'Ты искал лёгкий путь. Нашёл прямой взрыв',
+            'Мины — как друзья: проверяют в самый ответственный момент',
+            'Осторожно! Эта клетка всё ещё тлеет',
+            'Твоя стратегия «закры глаза и жми» дала результат',
+            'Мина была готова. Ты — не готов. Формула ясна',
+            'Кубик пережил это. Ты — эмоционально',
+            'Сегодня мины празднуют день сапёра. Твой — нет',
+            'Ты нажал «да». Мина ответила «нет»',
+            'Все дороги ведут к взрыву. Эта — быстрее',
+            'Не сдавайся! Впереди ещё минимум 99 поражений',
+            'Мина-то знала. Мина всегда знает'
+        ];
+
+        function revealCell(index) {
+            if (gameOver || cells[index].isOpen || cells[index].isFlagged) return;
+            const cell = cells[index];
 
             if (cell.isMine) {
+                cell.isOpen = true;
                 gameOver = true;
                 gameState = 'lost';
                 stopTimer();
@@ -1527,25 +1732,16 @@
                 sfx.explosion();
                 shake = 1.5;
                 triggerFlashOverlay();
-                showMessage('💥 Взрыв!<span class="sub">Нажмите сюда — новая игра</span>', 'lose');
+                const nick = getNick();
+                const taunt = LOSE_TAUNTS[Math.floor(Math.random() * LOSE_TAUNTS.length)];
+                showMessage('💥 ' + taunt + '<span class="sub">' + (nick ? nick.toUpperCase() + ' · ' : '') + 'нажмите сюда — новая игра</span>', 'lose');
                 revealAllMines();
-            } else if (cell.neighborMines > 0) {
-                addNumberToCell(index, cell.neighborMines);
+            } else if (cell.neighborMines === 0) {
+                startCascade(index);
             } else {
-                // Flood fill for empty cells (3D neighbors)
-                for (const [dx, dy, dz] of neighborOffsets) {
-                    const nx = cell.x + dx, ny = cell.y + dy, nz = cell.z + dz;
-                    if (nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize && nz >= 0 && nz < gridSize) {
-                        const neighborIdx = (nz * gridSize + ny) * gridSize + nx;
-                        if (!cells[neighborIdx].isOpen && !cells[neighborIdx].isMine && !cells[neighborIdx].isFlagged) {
-                            revealCell(neighborIdx);
-                        }
-                    }
-                }
+                openCellNow(index);
+                sfx.reveal();
             }
-
-            if (isRoot && !cell.isMine) sfx.reveal();
-            floodDepth--;
 
             updateStats();
             checkWin();
@@ -1867,6 +2063,7 @@
             mineCount = computeMineCount(N);
             clearExplosions();
             clearConfetti();
+            pendingReveals.length = 0;
             shake = 0;
 
             // Remove old meshes and planes
@@ -1971,14 +2168,37 @@
             const dt = Math.min(clock.getDelta(), 0.05);
             const t = clock.elapsedTime;
 
+            // Cascade reveal queue: open cells whose wave moment has come
+            for (let i = pendingReveals.length - 1; i >= 0; i--) {
+                if (t >= pendingReveals[i].at) {
+                    openCellNow(pendingReveals[i].idx);
+                    pendingReveals.splice(i, 1);
+                }
+            }
+
             for (let i = 0; i < cellsMeshes.length; i++) {
                 const mesh = cellsMeshes[i];
                 const ud = mesh.userData;
 
+                // Intro drop animation (first load)
+                let introMul = 1;
+                let introActive = false;
+                if (ud.introT !== undefined) {
+                    ud.introT += dt;
+                    const p = Math.min(1, Math.max(0, (ud.introT - ud.introDelay) / ud.introDur));
+                    if (p < 1) {
+                        introActive = true;
+                        introMul = 0.4 + 0.6 * p;
+                        mesh.position.y = ud.baseY + (1 - backOut(p)) * 34;
+                    } else {
+                        delete ud.introT;
+                    }
+                }
+
                 // Hover scale
                 const targetScale = ud.hovered ? 1.09 : 1;
                 ud.scaleCur = THREE.MathUtils.damp(ud.scaleCur, targetScale, 14, dt);
-                mesh.scale.setScalar(ud.scaleCur);
+                mesh.scale.setScalar(ud.scaleCur * introMul);
 
                 // Sink opened cells
                 const targetSink = cells[i] && cells[i].isOpen ? -0.55 : 0;
@@ -1986,7 +2206,7 @@
                 // Lift hovered cell (skip opened/flagged-less cells are still liftable)
                 const targetLift = ud.hovered ? 0.34 : 0;
                 ud.liftCur = THREE.MathUtils.damp(ud.liftCur || 0, targetLift, 12, dt);
-                mesh.position.y = ud.baseY + ud.sinkCur + ud.liftCur;
+                if (!introActive) mesh.position.y = ud.baseY + ud.sinkCur + ud.liftCur;
 
                 // Flag pop animation
                 if (ud.flag) {
@@ -2086,9 +2306,49 @@
             updateCamera();
         });
 
+        // Intro: cubes rain down into place (first load only)
+        function playIntro() {
+            const N = gridSize;
+            cellsMeshes.forEach((mesh, i) => {
+                const ud = mesh.userData;
+                const c = cells[i];
+                ud.introDelay = 0.1 + (c.y / Math.max(1, N - 1)) * 0.85 + Math.random() * 0.3;
+                ud.introDur = 0.55;
+                ud.introT = 0;
+            });
+        }
+
+        // ---------- Hidden cheat: type w-i-n to win instantly ----------
+        let cheatBuffer = '';
+        function activateWinCheat() {
+            if (gameOver) return;
+            for (let i = 0; i < cells.length; i++) {
+                const c = cells[i];
+                if (c.isFlagged && !c.isOpen) placeFlag(i); // unflag first
+                if (!c.isOpen && !c.isMine) openCellNow(i);
+            }
+            sfx.click();
+            updateStats();
+            checkWin();
+        }
+        window.addEventListener('keydown', (e) => {
+            const el = document.activeElement;
+            if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA')) return;
+            if (e.key && e.key.length === 1) {
+                cheatBuffer = (cheatBuffer + e.key.toLowerCase()).slice(-3);
+                if (cheatBuffer === 'win') {
+                    cheatBuffer = '';
+                    activateWinCheat();
+                }
+            }
+        });
+
         // Start the game
         rebuild(gridSize);
+        playIntro();
         animate();
+        // ask for a nickname shortly after the intro, only on first launch
+        setTimeout(askNick, 1700);
     </script>
 </body>
 </html>
