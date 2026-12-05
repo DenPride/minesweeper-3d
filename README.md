@@ -44,31 +44,19 @@ xdg-open index.html    # Linux
 
 ## 🌐 Глобальная таблица лидеров (общая для всех игроков)
 
-По умолчанию рекорды хранятся в `localStorage` — то есть **только на вашем устройстве**. Чтобы игроки видели друг друга, рекорды выгружаются в публичный файл `leaderboard.json` (сейчас он лежит в репозитории [`DenPride/miner_br`](https://github.com/DenPride/miner_br/blob/main/leaderboard.json)):
+Рекорды хранятся в публичном файле `leaderboard.json` (репозиторий [`DenPride/miner_br`](https://github.com/DenPride/miner_br/blob/main/leaderboard.json)):
 
-- **Чтение** идёт через публичный raw-URL — токен не нужен, работает у всех игроков.
-- **Запись** выполняется из браузера через GitHub API с fine-grained токеном (право *Contents: Read and write* только на этот репозиторий). Токен уже вписан в блок `const GH = { ... }` в `index.html`.
+- **Чтение** — через Cloudflare Worker <https://minesweeper-lb.melanhopride.workers.dev> (он же отдаёт `raw.githubusercontent` напрямую как запасной путь).
+- **Запись** — POST `/submit` на тот же воркер. GitHub-токен хранится **в секрете Cloudflare** (`GH_TOKEN`, fine-grained PAT с правом *Contents: Read and write* только на `miner_br`) и никогда не попадает в публичный код — поэтому его автоматически не отзывают, как это случилось с токеном, вписанным прямо в HTML.
 
-Как перенести на другой репозиторий / обновить токен:
+Код воркера — [`worker.js`](worker.js) (вкладка Code в панели Cloudflare → Workers & Pages → minesweeper-lb).
 
-1. Убедитесь, что репозиторий **публичный** (иначе другие игроки не смогут читать таблицу).
-2. Создайте/обновите fine-grained токен: <https://github.com/settings/tokens?type=beta> → *Generate new token* / Edit. Пункт «Developer settings» находится в настройках **аккаунта** (клик по аватарке → Settings → внизу левого меню), а не в настройках отдельного репозитория.
-   - Repository access: только нужный репозиторий; Permissions → Repository permissions → **Contents: Read and write**.
-3. В `index.html` заполните блок:
-   ```js
-   const GH = {
-       owner: 'ВашЛогин',
-       repo: 'ваш-репозиторий',
-       file: 'leaderboard.json',
-       branch: 'main',
-       token: 'github_pat_...'
-   };
-   ```
-4. Запушьте — и все игроки будут видеть общий рейтинг (в заголовке таблицы появится «🌐 онлайн»).
+Как перенести/восстановить:
+1. Создать Worker с кодом из `worker.js`, добавить секрет `GH_TOKEN` (fine-grained PAT на `miner_br`, Contents: Read and write).
+2. Вписать URL воркера в константу `LB_WORKER` в `index.html`.
+3. Запушить — у всех игроков появится «🌐 онлайн» в заголовке таблицы.
 
-Без токена (`token: ''`) игра работает как раньше — только локальные рекорды; чтение глобальной таблицы при этом всё равно пытается выполняться и не мешает. Записи из локальной и облачной таблиц автоматически объединяются без дубликатов.
-
-> ⚠️ Токен в публичном коде виден всем — выдавайте право только на один репозиторий с правом Contents, при подозрении отзовите его (<https://github.com/settings/tokens>).
+Свой рекорд после победы показывается мгновенно (оптимистичное слияние), чужие — в течение пары минут (кэш GitHub CDN). Без воркера (`LB_WORKER = ''`) игра работает локально: таблица видна только на вашем устройстве.
 
 ## 🛠 Технологии
 
