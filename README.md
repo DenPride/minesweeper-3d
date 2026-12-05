@@ -47,7 +47,11 @@ xdg-open index.html    # Linux
 По умолчанию рекорды хранятся в `localStorage` — то есть **только на вашем устройстве**. Чтобы игроки видели друг друга, рекорды выгружаются в файл `leaderboard.json` в GitHub-репозитории:
 
 1. Создайте **отдельный маленький репозиторий** (например `minesweeper3d-records`) — так токен никогда не сможет задеть основной проект.
-2. Создайте fine-grained Personal Access Token: GitHub → Settings → Developer settings → Fine-grained tokens → *Generate new token*. Repository access: только этот репозиторий; Permission: **Contents: Read and write**.
+2. Создайте fine-grained Personal Access Token:
+   - **Прямая ссылка:** <https://github.com/settings/tokens?type=beta> — или в любом разделе GitHub нажмите на аватарку справа сверху → **Settings** → в левом меню **в самом низу** → **Developer settings** (мелкая ссылка под всеми остальными) → **Personal access tokens** → вкладка **Fine-grained tokens** → *Generate new token*.
+   - ⚠️ Пункта «Developer settings» нет внутри настроек отдельного репозитория (где у вас сейчас: General / Collaborators / Branches…) — он только в настройках **аккаунта** (клик по аватарке → Settings).
+   - При создании токена: **Resource owner** — ваш аккаунт; **Repository access** — «Only select repositories», выбрать `minesweeper3d-records`; **Permissions → Repository permissions → Contents: Read and write**; Expiration — на ваше усмотрение.
+   - Альтернатива в один клик (работает и с классическим токеном): <https://github.com/settings/tokens/new?scopes=repo&description=minesweeper3d-records> — галочка `repo` покрывает Contents: read/writee. Минус: даёт доступ ко всем вашим репозиториям, поэтому fine-grained предпочтительнее.
 3. В `index.html` найдите блок `const GH = { ... }` и заполните:
    ```js
    const GH = {
